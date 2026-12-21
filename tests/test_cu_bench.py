@@ -531,8 +531,16 @@ def test_launcher_spawn_keeps_home_and_tracks_but_reset_kills_and_wipes(tmp_path
     launcher.reset_disposable_home(str(home_root))
     (home_root / "first-app-file.txt").write_text("app one wrote this")
     tracked: dict = {}
+    env_path = tmp_path / "child-env.txt"
+    env_tmp_path = tmp_path / "child-env.txt.tmp"
+    probe = (
+        "import os, pathlib, sys, time; "
+        "tmp = pathlib.Path(sys.argv[1]); final = pathlib.Path(sys.argv[2]); "
+        "tmp.write_text('\\0'.join(f'{key}={value}' for key, value in os.environ.items())); "
+        "tmp.replace(final); time.sleep(30)"
+    )
     resp = launcher.handle_request(
-        {"argv": ["sleep", "30"]},
+        {"argv": [sys.executable, "-c", probe, str(env_tmp_path), str(env_path)]},
         base_env={"DISPLAY": ":97", "HOME": "/home/bench"},
         home_root=str(home_root),
         log_path=str(log_path),
@@ -543,20 +551,17 @@ def test_launcher_spawn_keeps_home_and_tracks_but_reset_kills_and_wipes(tmp_path
         assert resp["pid"] in tracked  # the app is tracked for the task reset
         # spawning did NOT wipe the first app's files
         assert (home_root / "first-app-file.txt").exists()
-        # and the app really runs with the disposable identity
-        # /proc/<pid>/environ is empty until the child has exec'd; on a fast
-        # spawn (CI runners) the first read can land before that.
+        # Ask the child to report its own environment instead of reading
+        # /proc/<pid>/environ, which does not exist on macOS.
         import time
 
         deadline = time.monotonic() + 5.0
-        while True:
-            with open(f"/proc/{resp['pid']}/environ", "rb") as fh:
-                env = fh.read().split(b"\0")
-            if env != [b""] or time.monotonic() > deadline:
-                break
+        while not env_path.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
-        assert b"HOME=" + str(home_root).encode() in env
-        assert b"USER=bench" in env
+        assert env_path.is_file()
+        env = env_path.read_text().split("\0")
+        assert f"HOME={home_root}" in env
+        assert "USER=bench" in env
 
         resp = launcher.handle_request(
             {"reset": True},
