@@ -1,4 +1,4 @@
-"""End-to-end tests: the loopguard plugin entry point on real stock Hermes.
+"""End-to-end tests: a directory plugin staged into a fresh stock Hermes home.
 
 These run the real ``hermes`` binary (stock NousResearch/hermes-agent) in
 subprocesses against a throwaway HERMES_HOME. They exist to catch the bug
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -37,8 +38,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HERMES_BIN = os.environ.get("LOOPGUARD_E2E_HERMES", "")
 if not HERMES_BIN:
     pytest.skip(
-        "LOOPGUARD_E2E_HERMES not set (path to a stock hermes binary with the "
-        "loopguard plugin installed); skipping e2e tests",
+        "LOOPGUARD_E2E_HERMES not set (path to a stock hermes binary); "
+        "skipping e2e tests",
         allow_module_level=True,
     )
 
@@ -52,12 +53,38 @@ _COMMAND_TIMEOUT = 180
 _bootstrapped = False
 
 
+def _stage_directory_plugin(destination: Path) -> None:
+    """Stage only the files a directory plugin needs into ``destination``.
+
+    Do not copy the checkout wholesale: it can contain virtualenvs, caches,
+    credentials, or a pytest base temp directory.  ``symlinks=True`` keeps an
+    unexpected link as a link instead of copying data from outside the plugin.
+    """
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in ("__init__.py", "plugin.yaml"):
+        shutil.copy2(REPO_ROOT / name, destination / name)
+    shutil.copytree(
+        REPO_ROOT / "src" / "hermes_loopguard",
+        destination / "src" / "hermes_loopguard",
+        symlinks=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+
+
 @pytest.fixture(scope="module")
 def hermes_home(tmp_path_factory) -> Path:
     """One HERMES_HOME for the whole module. The PM environment bootstrap is
     paid at most once; a prepared installs dir (LOOPGUARD_E2E_INSTALLS) is
     symlinked in so even that first command stays fast."""
     home = tmp_path_factory.mktemp("lg-e2e-home")
+    # The test home is intentionally isolated from the caller's Hermes home,
+    # so install the checkout being tested into that home before the first
+    # real Hermes command. Without this, `plugins enable loopguard` can only
+    # find a globally installed plugin and every test fails before exercising
+    # LoopGuard. Stage only the directory-plugin inputs; copying the checkout
+    # wholesale can include unrelated caches or virtualenvs.
+    plugin_home = home / "plugins" / "loopguard"
+    _stage_directory_plugin(plugin_home)
     prepared = os.environ.get("LOOPGUARD_E2E_INSTALLS", "")
     if prepared and Path(prepared).is_dir():
         (home / "installs").symlink_to(Path(prepared).resolve(), target_is_directory=True)
@@ -156,8 +183,8 @@ def test_stats_on_empty_home(hermes_home: Path):
 # --- 4. registration inside the Hermes process -----------------------------
 
 def test_plugin_registration_in_hermes_process(hermes_home: Path):
-    """Entry-point discovery registers the loopguard CLI command and its
-    hooks inside a real Hermes process (after the PM sys.path rewiring)."""
+    """The staged directory plugin registers the loopguard CLI command and
+    hooks inside a real Hermes process (after PM sys.path rewiring)."""
     r = run_hermes(hermes_home, "plugins", "enable", "loopguard")
     assert r.returncode == 0, f"stdout:\n{r.stdout}\nstderr:\n{r.stderr}"
 
@@ -256,6 +283,7 @@ def _cron_shim_argv(home: Path, shim: Path) -> tuple[list[str], dict[str, str]]:
     _script_argv) so the reproduction can never drift from upstream."""
     probe = "\n".join([
         "import json, sys",
+        "import hermes_cli.main",
         "from pathlib import Path",
         "from cron.scheduler_script import _script_argv",
         "argv, overlay, err = _script_argv(Path(sys.argv[1]))",
