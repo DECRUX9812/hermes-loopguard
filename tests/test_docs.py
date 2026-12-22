@@ -13,5 +13,9 @@ def test_readme_documents_macos_setup_and_e2e_commands():
     assert "Development](#development)" in macos
     assert "plugins validate" in macos
     assert "mktemp -d" in macos
+    assert '(\n  HERMES_HOME="$(mktemp -d ' in macos
+    assert 'HERMES_HOME="$(mktemp -d ' in macos
+    assert "|| exit 1" in macos
+    assert "  export HERMES_HOME" in macos
     assert "hermes-loopguard/upstream" not in macos
     assert "../sandbox" not in macos

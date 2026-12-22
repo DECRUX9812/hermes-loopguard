@@ -536,14 +536,17 @@ checkout and stage only the plugin inputs:
 ```bash
 export HERMES_BIN="${HERMES_BIN:-$HOME/.hermes/hermes-agent/venv/bin/hermes}"
 test -x "$HERMES_BIN"
-export HERMES_HOME="$(mktemp -d "${TMPDIR:-/tmp}/hermes-loopguard-home.XXXXXX")"
-mkdir -p "$HERMES_HOME/plugins/loopguard"
-cp __init__.py plugin.yaml "$HERMES_HOME/plugins/loopguard/"
-mkdir -p "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard"
-rsync -a src/hermes_loopguard/ \
-  "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard/"
-"$HERMES_BIN" plugins validate "$HERMES_HOME/plugins/loopguard"
-"$HERMES_BIN" plugins enable loopguard
+(
+  HERMES_HOME="$(mktemp -d "${TMPDIR:-/tmp}/hermes-loopguard-home.XXXXXX")" || exit 1
+  export HERMES_HOME
+  mkdir -p "$HERMES_HOME/plugins/loopguard"
+  cp __init__.py plugin.yaml "$HERMES_HOME/plugins/loopguard/"
+  mkdir -p "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard"
+  rsync -a src/hermes_loopguard/ \
+    "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard/"
+  "$HERMES_BIN" plugins validate "$HERMES_HOME/plugins/loopguard"
+  "$HERMES_BIN" plugins enable loopguard
+)
 ```
 
 The Xvfb/AT-SPI computer-use benchmark in `examples/cu_bench/` is Linux-only;
