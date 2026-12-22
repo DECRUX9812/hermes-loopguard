@@ -1,4 +1,4 @@
-"""End-to-end tests: the loopguard plugin entry point on real stock Hermes.
+"""End-to-end tests: a directory plugin staged into a fresh stock Hermes home.
 
 These run the real ``hermes`` binary (stock NousResearch/hermes-agent) in
 subprocesses against a throwaway HERMES_HOME. They exist to catch the bug
@@ -38,8 +38,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 HERMES_BIN = os.environ.get("LOOPGUARD_E2E_HERMES", "")
 if not HERMES_BIN:
     pytest.skip(
-        "LOOPGUARD_E2E_HERMES not set (path to a stock hermes binary with the "
-        "loopguard plugin installed); skipping e2e tests",
+        "LOOPGUARD_E2E_HERMES not set (path to a stock hermes binary); "
+        "skipping e2e tests",
         allow_module_level=True,
     )
 
@@ -183,8 +183,8 @@ def test_stats_on_empty_home(hermes_home: Path):
 # --- 4. registration inside the Hermes process -----------------------------
 
 def test_plugin_registration_in_hermes_process(hermes_home: Path):
-    """Entry-point discovery registers the loopguard CLI command and its
-    hooks inside a real Hermes process (after the PM sys.path rewiring)."""
+    """The staged directory plugin registers the loopguard CLI command and
+    hooks inside a real Hermes process (after PM sys.path rewiring)."""
     r = run_hermes(hermes_home, "plugins", "enable", "loopguard")
     assert r.returncode == 0, f"stdout:\n{r.stdout}\nstderr:\n{r.stderr}"
 
