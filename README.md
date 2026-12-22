@@ -486,24 +486,72 @@ row whose vision calls were served by a non-Jev model.
 
 ## Development
 
-Run unit tests:
+Run unit tests from the repository root with Python 3.11 or newer:
 
 ```bash
-PYTHONPATH=src pytest -q
+python3.11 --version
+python3.11 -m venv .venv-tests
+.venv-tests/bin/pip install "pyyaml>=6,<7" "typesafe-sdk>=0.7,<1" "pillow>=10,<13" "pytest>=8,<10"
+PYTHONPATH=src .venv-tests/bin/python -m pytest -q
 ```
 
-End-to-end tests (`tests/test_e2e_hermes.py`) run the real stock `hermes`
-binary in subprocesses against a throwaway `HERMES_HOME`. The hermes path is
+End-to-end tests (`tests/test_e2e_hermes.py`) run one user-selected stock
+`hermes` binary in subprocesses. The test fixture creates its own fresh
+throwaway `HERMES_HOME`, stages only the directory-plugin inputs there, and
+uses a fresh pytest base directory outside the checkout. The hermes path is
 machine-specific, so it is required via `LOOPGUARD_E2E_HERMES` (the module
-skips cleanly when unset). `LOOPGUARD_E2E_INSTALLS` optionally points at an
-already-bootstrapped PM `installs/` directory so the first hermes command in
-the test home skips the slow (~240 MB) bootstrap:
+skips cleanly when unset):
 
 ```bash
-LOOPGUARD_E2E_HERMES=/path/to/hermes-venv/bin/hermes \
-LOOPGUARD_E2E_INSTALLS=/path/to/prepared/installs \
-PYTHONPATH=src pytest -q tests/test_e2e_hermes.py
+HERMES_BIN="${HERMES_BIN:-$HOME/.hermes/hermes-agent/venv/bin/hermes}"
+test -x "$HERMES_BIN"
+E2E_BASE="$(mktemp -d "${TMPDIR:-/tmp}/hermes-loopguard-e2e.XXXXXX")"
+LOOPGUARD_E2E_HERMES="$HERMES_BIN" PYTHONPATH=src \
+  .venv-tests/bin/python -m pytest -q --basetemp="$E2E_BASE" \
+  tests/test_e2e_hermes.py
 ```
+
+## macOS
+
+LoopGuard's change gate and cron shim work on macOS. Use Python 3.11 or newer;
+macOS's `/usr/bin/python3` may be Python 3.9, which is below this project's
+`requires-python` setting. The Development commands above introduce
+`.venv-tests` before using it. From the repository root (the directory
+containing this README), the explicit interpreter setup is:
+
+```bash
+python3.11 --version
+python3.11 -m venv .venv-tests
+.venv-tests/bin/pip install "pyyaml>=6,<7" "typesafe-sdk>=0.7,<1" "pillow>=10,<13" "pytest>=8,<10"
+PYTHONPATH=src .venv-tests/bin/python -m pytest -q
+```
+
+For the real-Hermes e2e command, use the `HERMES_BIN` and fresh `E2E_BASE`
+recipe in [Development](#development). The fixture owns its isolated Hermes
+home; installing a plugin in an outer `HERMES_HOME` does not affect that test.
+
+For a separate, manual directory-plugin install, use a fresh home outside the
+checkout and stage only the plugin inputs:
+
+```bash
+export HERMES_BIN="${HERMES_BIN:-$HOME/.hermes/hermes-agent/venv/bin/hermes}"
+test -x "$HERMES_BIN"
+(
+  HERMES_HOME="$(mktemp -d "${TMPDIR:-/tmp}/hermes-loopguard-home.XXXXXX")" || exit 1
+  export HERMES_HOME
+  mkdir -p "$HERMES_HOME/plugins/loopguard"
+  cp __init__.py plugin.yaml "$HERMES_HOME/plugins/loopguard/"
+  mkdir -p "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard"
+  rsync -a src/hermes_loopguard/ \
+    "$HERMES_HOME/plugins/loopguard/src/hermes_loopguard/"
+  "$HERMES_BIN" plugins validate "$HERMES_HOME/plugins/loopguard"
+  "$HERMES_BIN" plugins enable loopguard
+)
+```
+
+The Xvfb/AT-SPI computer-use benchmark in `examples/cu_bench/` is Linux-only;
+macOS users should run the unit tests and cron/change-gate tests, but should not
+expect the Xvfb stack or `flock` commands in the benchmark recipe to work.
 
 ## License
 
