@@ -486,10 +486,13 @@ row whose vision calls were served by a non-Jev model.
 
 ## Development
 
-Run unit tests:
+Run unit tests from the repository root with Python 3.11 or newer:
 
 ```bash
-PYTHONPATH=src pytest -q
+python3.11 --version
+python3.11 -m venv .venv-tests
+.venv-tests/bin/pip install "pyyaml>=6,<7" "typesafe-sdk>=0.7,<1" "pillow>=10,<13" "pytest>=8,<10"
+PYTHONPATH=src .venv-tests/bin/python -m pytest -q
 ```
 
 End-to-end tests (`tests/test_e2e_hermes.py`) run one user-selected stock
@@ -512,11 +515,13 @@ LOOPGUARD_E2E_HERMES="$HERMES_BIN" PYTHONPATH=src \
 
 LoopGuard's change gate and cron shim work on macOS. Use Python 3.11 or newer;
 macOS's `/usr/bin/python3` may be Python 3.9, which is below this project's
-`requires-python` setting. From the repository root (the directory containing
-this README), create a test environment and run the unit suite:
+`requires-python` setting. The Development commands above introduce
+`.venv-tests` before using it. From the repository root (the directory
+containing this README), the explicit interpreter setup is:
 
 ```bash
-python3 -m venv .venv-tests
+python3.11 --version
+python3.11 -m venv .venv-tests
 .venv-tests/bin/pip install "pyyaml>=6,<7" "typesafe-sdk>=0.7,<1" "pillow>=10,<13" "pytest>=8,<10"
 PYTHONPATH=src .venv-tests/bin/python -m pytest -q
 ```
