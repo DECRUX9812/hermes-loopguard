@@ -536,7 +536,7 @@ def test_launcher_spawn_keeps_home_and_tracks_but_reset_kills_and_wipes(tmp_path
     probe = (
         "import os, pathlib, sys, time; "
         "tmp = pathlib.Path(sys.argv[1]); final = pathlib.Path(sys.argv[2]); "
-        "tmp.write_text('\\0'.join(f'{key}={value}' for key, value in os.environ.items())); "
+        "tmp.write_text(f'HOME={os.environ[\"HOME\"]}\\0USER={os.environ[\"USER\"]}'); "
         "tmp.replace(final); time.sleep(30)"
     )
     resp = launcher.handle_request(
